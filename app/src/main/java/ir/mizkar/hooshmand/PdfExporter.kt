@@ -70,7 +70,7 @@ object PdfExporter {
 
     private fun calculateSampleSize(width: Int, height: Int, maxWidth: Int, maxHeight: Int): Int {
         var sample = 1
-        while (width / (sample * 2) >= maxWidth && height / (sample * 2) >= maxHeight) {
+        while (width / (sample * 2) >= maxWidth || height / (sample * 2) >= maxHeight) {
             sample *= 2
         }
         return sample
