@@ -1,10 +1,12 @@
 package ir.mizkar.hooshmand
 
+import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,6 +66,9 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -317,6 +322,42 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
         }
     }
 
+    val documentScanner = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val scanResult = GmsDocumentScanningResult.fromActivityResultIntent(result.data)
+            val pages = scanResult?.pages?.map { it.imageUri }.orEmpty()
+            if (pages.isNotEmpty()) {
+                selectedUris.addAll(pages)
+                status = "${pages.size} صفحه اسکن و به فهرست PDF اضافه شد."
+            } else {
+                status = "اسکن پایان یافت اما تصویری دریافت نشد."
+            }
+        } else if (result.resultCode != Activity.RESULT_CANCELED) {
+            status = "اسکن سند ناموفق بود. دوباره تلاش کن."
+        }
+    }
+
+    fun startDocumentScan() {
+        val options = GmsDocumentScanningOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setPageLimit(20)
+            .setResultFormats(
+                GmsDocumentScanningOptions.RESULT_FORMAT_JPEG,
+                GmsDocumentScanningOptions.RESULT_FORMAT_PDF
+            )
+            .setScannerMode(GmsDocumentScanningOptions.SCANNER_MODE_FULL)
+            .build()
+        GmsDocumentScanning.getClient(options)
+            .getStartScanIntent(context)
+            .addOnSuccessListener { intentSender ->
+                documentScanner.launch(IntentSenderRequest.Builder(intentSender).build())
+            }
+            .addOnFailureListener { error ->
+                status = "راه‌اندازی اسکنر ناموفق بود: ${error.localizedMessage ?: "خطای نامشخص"}"
+            }
+    }
     val pdfCreator = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/pdf")
     ) { destination ->
@@ -362,6 +403,14 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
             }
         }
 
+        Button(
+            onClick = { startDocumentScan() },
+            enabled = !isWorking,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Outlined.DocumentScanner, contentDescription = null)
+            Text("  اسکن هوشمند سند با تشخیص لبه")
+        }
         OutlinedButton(
             onClick = { imagePicker.launch(arrayOf("image/*")) },
             enabled = !isWorking,
@@ -406,7 +455,7 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
         Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
         Text(
-            "می‌توانی از دوربین عکس بگیری یا تصاویر قبلی را انتخاب کنی. تشخیص خودکار لبه کاغذ و اصلاح پرسپکتیو در مرحله بعدی توسعه داده می‌شود.",
+            "اسکن هوشمند با تشخیص لبه و اصلاح خودکار پرسپکتیو از سرویس اسکنر دستگاه استفاده می‌کند؛ برای اجرای آن اتصال اینترنت و Google Play services ممکن است لازم باشد.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
