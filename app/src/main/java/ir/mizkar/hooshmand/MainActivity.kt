@@ -1,7 +1,6 @@
 package ir.mizkar.hooshmand
 
 import android.app.Activity
-import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -341,14 +340,14 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
     }
 
     fun startDocumentScan() {
-        val options = GmsDocumentScanningOptions.Builder()
+        val options = GmsDocumentScannerOptions.Builder()
             .setGalleryImportAllowed(true)
             .setPageLimit(20)
             .setResultFormats(
-                GmsDocumentScanningOptions.RESULT_FORMAT_JPEG,
-                GmsDocumentScanningOptions.RESULT_FORMAT_PDF
+                GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
+                GmsDocumentScannerOptions.RESULT_FORMAT_PDF
             )
-            .setScannerMode(GmsDocumentScanningOptions.SCANNER_MODE_FULL)
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
             .build()
         GmsDocumentScanning.getClient(options)
             .getStartScanIntent(context as Activity)
