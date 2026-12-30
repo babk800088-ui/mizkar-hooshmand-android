@@ -285,6 +285,25 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
     val selectedUris = remember { mutableStateListOf<Uri>() }
     var status by remember { mutableStateOf("برای شروع، یک یا چند تصویر انتخاب کن.") }
     var isWorking by remember { mutableStateOf(false) }
+    var showCamera by remember { mutableStateOf(false) }
+
+    val cameraPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) showCamera = true else status = "برای عکس‌برداری باید مجوز دوربین را فعال کنی."
+    }
+
+    if (showCamera) {
+        CameraCaptureScreen(
+            onCaptured = { uri ->
+                selectedUris.add(uri)
+                showCamera = false
+                status = "عکس با موفقیت ثبت و به فهرست تصاویر اضافه شد."
+            },
+            onBack = { showCamera = false }
+        )
+        return
+    }
 
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
@@ -387,7 +406,7 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
         Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.weight(1f))
         Text(
-            "نکته: در این مرحله ساخت PDF از تصاویر آماده شده است. ثبت عکس با دوربین، تشخیص لبه کاغذ و اصلاح تصویر در مرحله بعد اضافه می‌شود.",
+            "می‌توانی از دوربین عکس بگیری یا تصاویر قبلی را انتخاب کنی. تشخیص خودکار لبه کاغذ و اصلاح پرسپکتیو در مرحله بعدی توسعه داده می‌شود.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
