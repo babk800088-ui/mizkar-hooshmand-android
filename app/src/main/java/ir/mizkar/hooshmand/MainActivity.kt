@@ -1,6 +1,7 @@
 package ir.mizkar.hooshmand
 
 import android.app.Activity
+import android.app.Activity
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -67,7 +68,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 class MainActivity : ComponentActivity() {
@@ -350,7 +351,7 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
             .setScannerMode(GmsDocumentScanningOptions.SCANNER_MODE_FULL)
             .build()
         GmsDocumentScanning.getClient(options)
-            .getStartScanIntent(context)
+            .getStartScanIntent(context as Activity)
             .addOnSuccessListener { intentSender ->
                 documentScanner.launch(IntentSenderRequest.Builder(intentSender).build())
             }
