@@ -1,8 +1,11 @@
 package ir.mizkar.hooshmand
 
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -20,19 +23,22 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.DocumentScanner
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.TableChart
 import androidx.compose.material.icons.outlined.TextSnippet
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -41,14 +47,23 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -59,7 +74,11 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
-                    MizkarApp()
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        LocalLayoutDirection provides LayoutDirection.Rtl
+                    ) {
+                        MizkarApp()
+                    }
                 }
             }
         }
@@ -69,18 +88,20 @@ class MainActivity : ComponentActivity() {
 private data class ToolItem(
     val title: String,
     val subtitle: String,
-    val icon: ImageVector
+    val icon: ImageVector,
+    val available: Boolean = false
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun MizkarApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
+    var showPdfTool by remember { mutableStateOf(false) }
 
     val tools = listOf(
-        ToolItem("اسکن اسناد", "عکس و ساخت PDF", Icons.Outlined.DocumentScanner),
+        ToolItem("ساخت PDF از تصاویر", "انتخاب چند عکس و ساخت سند", Icons.Outlined.DocumentScanner, true),
         ToolItem("استخراج متن", "خواندن متن فارسی و انگلیسی", Icons.Outlined.TextSnippet),
-        ToolItem("مدیریت PDF", "ابزارهای صفحات و فایل", Icons.Outlined.PictureAsPdf),
+        ToolItem("مدیریت PDF", "ادغام و مدیریت صفحات", Icons.Outlined.PictureAsPdf),
         ToolItem("جدول‌ساز", "تبدیل داده به جدول", Icons.Outlined.TableChart),
         ToolItem("آرشیو اسناد", "مدیریت فایل‌های ذخیره‌شده", Icons.Outlined.FolderOpen),
         ToolItem("تحلیل هوشمند", "خلاصه‌سازی و پرسش از سند", Icons.Outlined.Description)
@@ -91,11 +112,25 @@ private fun MizkarApp() {
             TopAppBar(
                 title = {
                     Column {
-                        Text("میزکار هوشمند", fontWeight = FontWeight.Bold)
                         Text(
-                            "ابزارهای حرفه‌ای اسناد",
+                            if (showPdfTool) "ساخت PDF" else "میزکار هوشمند",
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (showPdfTool) "تبدیل چند تصویر به یک سند" else "ابزارهای حرفه‌ای اسناد",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    if (showPdfTool) {
+                        Text(
+                            "بازگشت",
+                            modifier = Modifier
+                                .clickable { showPdfTool = false }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 },
@@ -105,41 +140,48 @@ private fun MizkarApp() {
             )
         },
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = selectedTab == 0,
-                    onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Outlined.Description, contentDescription = null) },
-                    label = { Text("خانه") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 1,
-                    onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
-                    label = { Text("فایل‌ها") }
-                )
-                NavigationBarItem(
-                    selected = selectedTab == 2,
-                    onClick = { selectedTab = 2 },
-                    icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
-                    label = { Text("تنظیمات") }
-                )
+            if (!showPdfTool) {
+                NavigationBar {
+                    NavigationBarItem(
+                        selected = selectedTab == 0,
+                        onClick = { selectedTab = 0 },
+                        icon = { Icon(Icons.Outlined.Description, contentDescription = null) },
+                        label = { Text("خانه") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 1,
+                        onClick = { selectedTab = 1 },
+                        icon = { Icon(Icons.Outlined.FolderOpen, contentDescription = null) },
+                        label = { Text("فایل‌ها") }
+                    )
+                    NavigationBarItem(
+                        selected = selectedTab == 2,
+                        onClick = { selectedTab = 2 },
+                        icon = { Icon(Icons.Outlined.Settings, contentDescription = null) },
+                        label = { Text("تنظیمات") }
+                    )
+                }
             }
         }
     ) { innerPadding ->
-        when (selectedTab) {
-            0 -> Dashboard(
+        when {
+            showPdfTool -> ImageToPdfScreen(
+                modifier = Modifier.padding(innerPadding),
+                onBack = { showPdfTool = false }
+            )
+            selectedTab == 0 -> Dashboard(
                 tools = tools,
+                onToolClick = { showPdfTool = true },
                 modifier = Modifier.padding(innerPadding)
             )
-            1 -> SimpleStatePage(
-                title = "فایل‌های من",
-                message = "پس از پیاده‌سازی آرشیو، اسناد ذخیره‌شده اینجا نمایش داده می‌شوند.",
+            selectedTab == 1 -> SimpleStatePage(
+                title = "آرشیو اسناد",
+                message = "بخش آرشیو محلی در مرحله بعدی توسعه اضافه می‌شود.",
                 modifier = Modifier.padding(innerPadding)
             )
             else -> SimpleStatePage(
                 title = "تنظیمات",
-                message = "تنظیمات زبان، ظاهر، حریم خصوصی و حساب حرفه‌ای در این بخش قرار می‌گیرند.",
+                message = "تنظیمات زبان، ظاهر، حریم خصوصی و حساب حرفه‌ای در مراحل بعدی اضافه می‌شوند.",
                 modifier = Modifier.padding(innerPadding)
             )
         }
@@ -147,7 +189,11 @@ private fun MizkarApp() {
 }
 
 @Composable
-private fun Dashboard(tools: List<ToolItem>, modifier: Modifier = Modifier) {
+private fun Dashboard(
+    tools: List<ToolItem>,
+    onToolClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -157,9 +203,7 @@ private fun Dashboard(tools: List<ToolItem>, modifier: Modifier = Modifier) {
         Spacer(Modifier.height(18.dp))
         Card(
             shape = RoundedCornerShape(22.dp),
-            colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF142B46)
-            ),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF142B46)),
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(Modifier.padding(20.dp)) {
@@ -171,7 +215,7 @@ private fun Dashboard(tools: List<ToolItem>, modifier: Modifier = Modifier) {
                 )
                 Spacer(Modifier.height(7.dp))
                 Text(
-                    "اسکن، تبدیل و سازمان‌دهی فایل‌ها با حفظ حریم خصوصی",
+                    "پردازش فایل‌ها با حفظ حریم خصوصی و کنترل شما",
                     color = Color(0xFFD4E3F3),
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -179,11 +223,7 @@ private fun Dashboard(tools: List<ToolItem>, modifier: Modifier = Modifier) {
         }
 
         Spacer(Modifier.height(22.dp))
-        Text(
-            "ابزارهای میزکار",
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
+        Text("ابزارهای میزکار", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
 
         LazyVerticalGrid(
@@ -193,23 +233,22 @@ private fun Dashboard(tools: List<ToolItem>, modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(tools.size) { index ->
-                ToolCard(tools[index])
+                ToolCard(tools[index], onClick = if (tools[index].available) onToolClick else null)
             }
         }
     }
 }
 
 @Composable
-private fun ToolCard(item: ToolItem) {
+private fun ToolCard(item: ToolItem, onClick: (() -> Unit)?) {
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .height(142.dp)
+            .height(148.dp)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -217,10 +256,7 @@ private fun ToolCard(item: ToolItem) {
         ) {
             Box(
                 modifier = Modifier
-                    .background(
-                        MaterialTheme.colorScheme.secondaryContainer,
-                        RoundedCornerShape(13.dp)
-                    )
+                    .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(13.dp))
                     .padding(10.dp)
             ) {
                 Icon(
@@ -233,12 +269,128 @@ private fun ToolCard(item: ToolItem) {
                 Text(item.title, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    item.subtitle,
+                    if (item.available) item.subtitle else "در حال توسعه",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selectedUris = remember { mutableStateListOf<Uri>() }
+    var status by remember { mutableStateOf("برای شروع، یک یا چند تصویر انتخاب کن.") }
+    var isWorking by remember { mutableStateOf(false) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        selectedUris.clear()
+        selectedUris.addAll(uris)
+        status = if (uris.isEmpty()) {
+            "تصویری انتخاب نشد."
+        } else {
+            "${uris.size} تصویر انتخاب شد. ترتیب انتخاب تصاویر، ترتیب صفحات PDF خواهد بود."
+        }
+    }
+
+    val pdfCreator = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { destination ->
+        if (destination != null && selectedUris.isNotEmpty()) {
+            isWorking = true
+            status = "در حال ساخت PDF..."
+            val images = selectedUris.toList()
+            scope.launch {
+                val result = runCatching {
+                    withContext(Dispatchers.IO) {
+                        PdfExporter.createPdf(context.contentResolver, images, destination)
+                    }
+                }
+                isWorking = false
+                status = result.fold(
+                    onSuccess = { "PDF با موفقیت در محل انتخاب‌شده ذخیره شد." },
+                    onFailure = { error -> "ساخت PDF ناموفق بود: ${error.localizedMessage ?: "خطای ناشناخته"}" }
+                )
+            }
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(18.dp)) {
+                Icon(Icons.Outlined.PictureAsPdf, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(10.dp))
+                Text("ساخت PDF چندصفحه‌ای", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "چند تصویر را از گوشی انتخاب کن تا هر تصویر به یک صفحه A4 تبدیل شود.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
+        OutlinedButton(
+            onClick = { imagePicker.launch(arrayOf("image/*")) },
+            enabled = !isWorking,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(Icons.Outlined.DocumentScanner, contentDescription = null)
+            Text("  انتخاب تصاویر از گوشی")
+        }
+
+        Text(
+            "تعداد تصاویر انتخاب‌شده: ${selectedUris.size}",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+
+        if (selectedUris.isNotEmpty()) {
+            OutlinedButton(
+                onClick = {
+                    selectedUris.clear()
+                    status = "انتخاب تصاویر پاک شد."
+                },
+                enabled = !isWorking,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("پاک کردن انتخاب")
+            }
+        }
+
+        Button(
+            onClick = { pdfCreator.launch("Mizkar-Document.pdf") },
+            enabled = selectedUris.isNotEmpty() && !isWorking,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (isWorking) {
+                CircularProgressIndicator()
+            } else {
+                Icon(Icons.Outlined.PictureAsPdf, contentDescription = null)
+                Text("  ساخت و ذخیره PDF")
+            }
+        }
+
+        Text(status, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.weight(1f))
+        Text(
+            "نکته: در این مرحله ساخت PDF از تصاویر آماده شده است. ثبت عکس با دوربین، تشخیص لبه کاغذ و اصلاح تصویر در مرحله بعد اضافه می‌شود.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
@@ -249,18 +401,12 @@ private fun SimpleStatePage(
     modifier: Modifier = Modifier
 ) {
     Column(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(24.dp),
+        modifier = modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
-        Text(
-            message,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
