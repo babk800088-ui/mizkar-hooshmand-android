@@ -20,12 +20,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.DocumentScanner
@@ -429,11 +432,71 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
             Text("  انتخاب تصاویر از گوشی")
         }
 
+        OutlinedButton(
+            onClick = { cameraPermission.launch(android.Manifest.permission.CAMERA) },
+            enabled = !isWorking,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("  عکس‌برداری با دوربین")
+        }
+
         Text(
             "تعداد تصاویر انتخاب‌شده: ${selectedUris.size}",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold
         )
+
+        if (selectedUris.isNotEmpty()) {
+            Text("ترتیب صفحات PDF", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 190.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                selectedUris.forEachIndexed { index, uri ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("صفحه ${index + 1}", fontWeight = FontWeight.Medium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        val item = selectedUris.removeAt(index)
+                                        selectedUris.add(index - 1, item)
+                                    },
+                                    enabled = index > 0 && !isWorking,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                ) { Text("↑") }
+                                OutlinedButton(
+                                    onClick = {
+                                        val item = selectedUris.removeAt(index)
+                                        selectedUris.add(index + 1, item)
+                                    },
+                                    enabled = index < selectedUris.lastIndex && !isWorking,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                ) { Text("↓") }
+                                OutlinedButton(
+                                    onClick = {
+                                        selectedUris.removeAt(index)
+                                        status = "صفحه از فهرست حذف شد."
+                                    },
+                                    enabled = !isWorking,
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                ) { Text("حذف") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
 
         if (selectedUris.isNotEmpty()) {
             OutlinedButton(
