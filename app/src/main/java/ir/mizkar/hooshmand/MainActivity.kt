@@ -540,17 +540,34 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
     val documents = remember { mutableStateListOf<ArchivedDocument>() }
     var search by remember { mutableStateOf("") }
 
-    androidx.compose.runtime.LaunchedEffect(Unit) {
+    fun refreshArchive() {
         documents.clear()
         documents.addAll(ArchiveStore.list(context))
+    }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) { refreshArchive() }
+
+    val importPdf = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            ArchiveStore.add(context, uri)
+            refreshArchive()
+        }
     }
 
     val filtered = documents.filter { it.name.contains(search, ignoreCase = true) }
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Text("آرشیو محلی اسناد", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("PDFهایی که با میزکار هوشمند ساخته‌ای در این فهرست ثبت می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(14.dp))
+        Text("PDFهای ساخته‌شده و فایل‌هایی که خودت اضافه می‌کنی در این فهرست نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(12.dp))
+        Button(onClick = { importPdf.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
+            Text("افزودن PDF از گوشی")
+        }
         OutlinedTextField(
             value = search,
             onValueChange = { search = it },
@@ -566,10 +583,7 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
         } else {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(filtered, key = { it.uri.toString() }) { document ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
+                    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.padding(14.dp)) {
                             Text(document.name, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(10.dp))
