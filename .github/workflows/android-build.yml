@@ -103,3 +103,5 @@ jobs:
           name: mizkar-hooshmand-release-unsigned
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
+
+# Rebuild after archive persistence fixes.
