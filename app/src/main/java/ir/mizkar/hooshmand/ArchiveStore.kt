@@ -39,6 +39,13 @@ object ArchiveStore {
     }
 
     suspend fun add(context: Context, uri: Uri) {
+        // Keep the document-provider grant across app restarts whenever the provider supports it.
+        runCatching {
+            context.contentResolver.takePersistableUriPermission(
+                uri,
+                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
         val dao = ArchiveDatabase.get(context).documents()
         migrateLegacy(context, dao)
         val name = queryName(context, uri) ?: "سند PDF"
