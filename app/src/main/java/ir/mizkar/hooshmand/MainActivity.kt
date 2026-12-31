@@ -117,7 +117,7 @@ private fun MizkarApp() {
         ToolItem("استخراج متن", "OCR آفلاین فارسی و انگلیسی", Icons.Outlined.TextSnippet, true),
         ToolItem("مدیریت PDF", "ادغام فایل‌های PDF", Icons.Outlined.PictureAsPdf, true),
         ToolItem("جدول‌ساز", "تبدیل داده به جدول", Icons.Outlined.TableChart),
-        ToolItem("آرشیو اسناد", "مدیریت فایل‌های ذخیره‌شده", Icons.Outlined.FolderOpen),
+        ToolItem("آرشیو اسناد", "مدیریت فایل‌های ذخیره‌شده", Icons.Outlined.FolderOpen, true),
         ToolItem("تحلیل هوشمند", "خلاصه‌سازی و پرسش از سند", Icons.Outlined.Description)
     )
 
@@ -188,7 +188,7 @@ private fun MizkarApp() {
             selectedTab == 0 -> Dashboard(
                 tools = tools,
                 onToolClick = { index ->
-                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true else if (index == 2) showPdfManager = true
+                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true else if (index == 2) showPdfManager = true else if (index == 4) selectedTab = 1
                 },
                 modifier = Modifier.padding(innerPadding)
             )
