@@ -782,6 +782,7 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
     var search by remember { mutableStateOf("") }
     var previewUri by remember { mutableStateOf<Uri?>(null) }
     var editorUri by remember { mutableStateOf<Uri?>(null) }
+    var archiveStatus by remember { mutableStateOf("سندهای آرشیو در حافظه اختصاصی برنامه کپی می‌شوند تا با جابه‌جایی یا حذف فایل اصلی از دسترس خارج نشوند.") }
 
     suspend fun refreshArchive() {
         documents.clear()
@@ -794,8 +795,14 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             scope.launch {
-                ArchiveStore.add(context, uri)
-                refreshArchive()
+                runCatching { ArchiveStore.add(context, uri) }
+                    .onSuccess {
+                        refreshArchive()
+                        archiveStatus = "سند به‌صورت نسخه مستقل در آرشیو ذخیره شد."
+                    }
+                    .onFailure {
+                        archiveStatus = "افزودن سند ناموفق بود: ${it.localizedMessage ?: "خطای خواندن فایل"}"
+                    }
             }
         }
     }
@@ -816,7 +823,9 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Text("آرشیو محلی اسناد", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("فایل‌های PDF ساخته‌شده یا انتخاب‌شده از حافظه گوشی، کارت SD و سرویس‌های ابری اینجا نگهداری می‌شوند. برای انتخاب محل ذخیره خروجی، پنجره ذخیره‌سازی اندروید را استفاده کن.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("PDF را از حافظه داخلی، کارت SD یا فضای ابری انتخاب کن. برنامه یک نسخه مستقل در فضای اختصاصی خود نگه می‌دارد؛ بنابراین جابه‌جایی یا حذف فایل اصلی، نسخه آرشیو را خراب نمی‌کند. برای خروجی قابل مشاهده در پوشه دلخواه، از پنجره ذخیره‌سازی اندروید استفاده کن.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        Text(archiveStatus, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
         Spacer(Modifier.height(12.dp))
         Button(onClick = { importPdf.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) { Text("انتخاب PDF از حافظه، کارت SD یا فضای ابری") }
         OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), label = { Text("جست‌وجوی نام سند") }, singleLine = true)
