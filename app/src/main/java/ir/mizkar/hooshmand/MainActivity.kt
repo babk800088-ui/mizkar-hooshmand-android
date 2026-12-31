@@ -609,6 +609,7 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val documents = remember { mutableStateListOf<ArchivedDocument>() }
     var search by remember { mutableStateOf("") }
+    var previewUri by remember { mutableStateOf<Uri?>(null) }
 
     fun refreshArchive() {
         documents.clear()
@@ -617,16 +618,17 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
 
     androidx.compose.runtime.LaunchedEffect(Unit) { refreshArchive() }
 
-    val importPdf = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
+    val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            }
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             ArchiveStore.add(context, uri)
             refreshArchive()
         }
+    }
+
+    if (previewUri != null) {
+        PdfPreviewScreen(uri = previewUri!!, onBack = { previewUri = null })
+        return
     }
 
     val filtered = documents.filter { it.name.contains(search, ignoreCase = true) }
@@ -635,16 +637,8 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
         Spacer(Modifier.height(6.dp))
         Text("PDFهای ساخته‌شده و فایل‌هایی که خودت اضافه می‌کنی در این فهرست نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { importPdf.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) {
-            Text("افزودن PDF از گوشی")
-        }
-        OutlinedTextField(
-            value = search,
-            onValueChange = { search = it },
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("جست‌وجوی نام سند") },
-            singleLine = true
-        )
+        Button(onClick = { importPdf.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) { Text("افزودن PDF از گوشی") }
+        OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), label = { Text("جست‌وجوی نام سند") }, singleLine = true)
         Spacer(Modifier.height(12.dp))
         if (filtered.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -658,17 +652,7 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
                             Text(document.name, fontWeight = FontWeight.SemiBold)
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = {
-                                    runCatching {
-                                        val intent = Intent(Intent.ACTION_VIEW).apply {
-                                            setDataAndType(document.uri, "application/pdf")
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        context.startActivity(intent)
-                                    }.onFailure {
-                                        android.widget.Toast.makeText(context, "برنامه‌ای برای باز کردن PDF پیدا نشد.", android.widget.Toast.LENGTH_SHORT).show()
-                                    }
-                                }) { Text("باز کردن") }
+                                Button(onClick = { previewUri = document.uri }) { Text("پیش‌نمایش") }
                                 OutlinedButton(onClick = {
                                     ArchiveStore.remove(context, document.uri)
                                     documents.remove(document)
