@@ -36,6 +36,53 @@ object OcrEngine {
         }
     }
 
+    fun recognizePdf(context: Context, uri: android.net.Uri): String {
+        val descriptor = context.contentResolver.openFileDescriptor(uri, "r")
+            ?: error("باز کردن فایل PDF ممکن نشد.")
+        descriptor.use { parcel ->
+            android.graphics.pdf.PdfRenderer(parcel).use { renderer ->
+                if (renderer.pageCount == 0) error("PDF صفحه‌ای ندارد.")
+                val results = StringBuilder()
+                for (index in 0 until renderer.pageCount) {
+                    renderer.openPage(index).use { page ->
+                        val scale = minOf(1f, 1800f / maxOf(page.width, page.height).toFloat())
+                        val bitmap = Bitmap.createBitmap(
+                            (page.width * scale).toInt().coerceAtLeast(1),
+                            (page.height * scale).toInt().coerceAtLeast(1),
+                            Bitmap.Config.ARGB_8888
+                        )
+                        try {
+                            page.render(bitmap, null, null, android.graphics.pdf.PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            results.append("\n--- صفحه ").append(index + 1).append(" ---\n")
+                            results.append(recognizeBitmap(context, bitmap))
+                        } finally {
+                            bitmap.recycle()
+                        }
+                    }
+                }
+                return results.toString().trim()
+            }
+        }
+    }
+
+    private fun recognizeBitmap(context: Context, source: Bitmap): String {
+        val tessRoot = File(context.filesDir, "tesseract")
+        val tessData = File(tessRoot, "tessdata")
+        if (!tessData.exists() && !tessData.mkdirs()) error("ساخت پوشه داده‌های OCR ممکن نشد.")
+        ensureLanguageFile(tessData, "fas")
+        ensureLanguageFile(tessData, "eng")
+        val scaled = scaleForOcr(source)
+        val api = TessBaseAPI()
+        try {
+            if (!api.init(tessRoot.absolutePath, "fas+eng")) error("راه‌اندازی موتور OCR ناموفق بود.")
+            api.setImage(scaled)
+            return api.getUTF8Text()?.trim().orEmpty().ifBlank { "متنی در این صفحه تشخیص داده نشد." }
+        } finally {
+            api.recycle()
+            if (scaled !== source) scaled.recycle()
+        }
+    }
+
     private fun scaleForOcr(bitmap: Bitmap): Bitmap {
         val longest = maxOf(bitmap.width, bitmap.height)
         if (longest <= MAX_IMAGE_EDGE) return bitmap
