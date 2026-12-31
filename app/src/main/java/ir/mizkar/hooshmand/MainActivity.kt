@@ -639,6 +639,20 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
         }
     }
 
+    val excelSavePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { destination ->
+        if (destination != null && recognizedText.isNotBlank()) {
+            busy = true
+            status = "در حال ساخت فایل Excel..."
+            val content = recognizedText
+            scope.launch {
+                val result = runCatching { withContext(Dispatchers.IO) { XlsxExporter.write(context.contentResolver, destination, content) } }
+                busy = false
+                status = result.fold(onSuccess = { "فایل Excel با موفقیت ذخیره شد." }, onFailure = { "ساخت Excel ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}" })
+            }
+        }
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -685,6 +699,7 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
                     android.widget.Toast.makeText(context, "متن کپی شد.", android.widget.Toast.LENGTH_SHORT).show()
                 }) { Text("کپی متن") }
                 OutlinedButton(onClick = { wordSavePicker.launch("Extracted-Text.docx") }, enabled = !busy) { Text("ذخیره Word") }
+                OutlinedButton(onClick = { excelSavePicker.launch("Extracted-Text.xlsx") }, enabled = !busy) { Text("ذخیره Excel") }
             }
             OutlinedTextField(
                 value = recognizedText,
