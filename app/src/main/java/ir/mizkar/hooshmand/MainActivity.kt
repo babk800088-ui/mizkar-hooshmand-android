@@ -111,14 +111,16 @@ private fun MizkarApp() {
     var showPdfTool by remember { mutableStateOf(false) }
     var showOcrTool by remember { mutableStateOf(false) }
     var showPdfManager by remember { mutableStateOf(false) }
+    var showTableTool by remember { mutableStateOf(false) }
+    var showAnalysisTool by remember { mutableStateOf(false) }
 
     val tools = listOf(
         ToolItem("ساخت PDF از تصاویر", "انتخاب چند عکس و ساخت سند", Icons.Outlined.DocumentScanner, true),
         ToolItem("استخراج متن", "OCR آفلاین فارسی و انگلیسی", Icons.Outlined.TextSnippet, true),
         ToolItem("مدیریت PDF", "ادغام فایل‌های PDF", Icons.Outlined.PictureAsPdf, true),
-        ToolItem("جدول‌ساز", "تبدیل داده به جدول", Icons.Outlined.TableChart),
+        ToolItem("جدول‌ساز", "ساخت جدول و خروجی Excel", Icons.Outlined.TableChart, true),
         ToolItem("آرشیو اسناد", "مدیریت فایل‌های ذخیره‌شده", Icons.Outlined.FolderOpen, true),
-        ToolItem("تحلیل هوشمند", "خلاصه‌سازی و پرسش از سند", Icons.Outlined.Description)
+        ToolItem("تحلیل هوشمند", "خلاصه و کلیدواژه متن", Icons.Outlined.Description, true)
     )
 
     Scaffold(
@@ -127,22 +129,22 @@ private fun MizkarApp() {
                 title = {
                     Column {
                         Text(
-                            when { showPdfTool -> "ساخت PDF"; showOcrTool -> "استخراج متن"; showPdfManager -> "مدیریت PDF"; else -> "میزکار هوشمند" },
+                            when { showPdfTool -> "ساخت PDF"; showOcrTool -> "استخراج متن"; showPdfManager -> "مدیریت PDF"; showTableTool -> "جدول‌ساز"; showAnalysisTool -> "تحلیل هوشمند"; else -> "میزکار هوشمند" },
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            when { showPdfTool -> "تبدیل چند تصویر به یک سند"; showOcrTool -> "تشخیص متن فارسی و انگلیسی"; showPdfManager -> "ادغام فایل‌های PDF"; else -> "ابزارهای حرفه‌ای اسناد" },
+                            when { showPdfTool -> "تبدیل چند تصویر به یک سند"; showOcrTool -> "تشخیص متن فارسی و انگلیسی"; showPdfManager -> "ادغام فایل‌های PDF"; showTableTool -> "ساخت جدول و خروجی Excel"; showAnalysisTool -> "تحلیل آفلاین متن فارسی و انگلیسی"; else -> "ابزارهای حرفه‌ای اسناد" },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 navigationIcon = {
-                    if (showPdfTool || showOcrTool || showPdfManager) {
+                    if (showPdfTool || showOcrTool || showPdfManager || showTableTool || showAnalysisTool) {
                         Text(
                             "بازگشت",
                             modifier = Modifier
-                                .clickable { showPdfTool = false; showOcrTool = false; showPdfManager = false }
+                                .clickable { showPdfTool = false; showOcrTool = false; showPdfManager = false; showTableTool = false; showAnalysisTool = false }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -154,7 +156,7 @@ private fun MizkarApp() {
             )
         },
         bottomBar = {
-            if (!showPdfTool && !showOcrTool && !showPdfManager) {
+            if (!showPdfTool && !showOcrTool && !showPdfManager && !showTableTool && !showAnalysisTool) {
                 NavigationBar {
                     NavigationBarItem(
                         selected = selectedTab == 0,
@@ -179,6 +181,8 @@ private fun MizkarApp() {
         }
     ) { innerPadding ->
         when {
+            showTableTool -> TableMakerScreen(modifier = Modifier.padding(innerPadding))
+            showAnalysisTool -> SmartAnalysisScreen(modifier = Modifier.padding(innerPadding))
             showOcrTool -> OcrScreen(modifier = Modifier.padding(innerPadding))
             showPdfManager -> PdfManagerScreen(modifier = Modifier.padding(innerPadding))
             showPdfTool -> ImageToPdfScreen(
@@ -188,7 +192,7 @@ private fun MizkarApp() {
             selectedTab == 0 -> Dashboard(
                 tools = tools,
                 onToolClick = { index ->
-                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true else if (index == 2) showPdfManager = true else if (index == 4) selectedTab = 1
+                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true else if (index == 2) showPdfManager = true else if (index == 3) showTableTool = true else if (index == 4) selectedTab = 1 else if (index == 5) showAnalysisTool = true
                 },
                 modifier = Modifier.padding(innerPadding)
             )
@@ -887,5 +891,129 @@ private fun SimpleStatePage(
         Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
         Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+
+@Composable
+private fun TableMakerScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var rawData by remember { mutableStateOf("عنوان\tمقدار\tتوضیحات\nنمونه ۱\t۱۰۰\tشرح اول\nنمونه ۲\t۲۰۰\tشرح دوم") }
+    var status by remember { mutableStateOf("هر ردیف را در یک خط وارد کن؛ ستون‌ها را با Tab یا ویرگول جدا کن.") }
+    val lines = rawData.replace("\r", "").lines().filter { it.isNotBlank() }
+    val detectedDelimiter = when {
+        lines.firstOrNull()?.contains('\t') == true -> '\t'
+        lines.firstOrNull()?.contains(';') == true -> ';'
+        else -> ','
+    }
+    val rows = lines.map { it.split(detectedDelimiter).map(String::trim) }
+    val columnCount = rows.maxOfOrNull { it.size } ?: 0
+    val savePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    ) { destination ->
+        if (destination != null && rows.isNotEmpty()) {
+            val tsv = rows.joinToString("\n") { row -> row.joinToString("\t") }
+            runCatching { XlsxExporter.write(context.contentResolver, destination, tsv) }
+                .onSuccess { status = "فایل Excel با ${rows.size} ردیف و $columnCount ستون ذخیره شد." }
+                .onFailure { status = "ذخیره جدول ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}" }
+        }
+    }
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("جدول‌ساز آفلاین", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("داده‌ها را سطر به سطر وارد کن. جداکننده ستون‌ها می‌تواند Tab، ویرگول یا نقطه‌ویرگول باشد. پیش‌نمایش و خروجی Excel روی گوشی ساخته می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = rawData,
+            onValueChange = { rawData = it },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
+            label = { Text("اطلاعات جدول") },
+            minLines = 7
+        )
+        Text("پیش‌نمایش: ${rows.size} ردیف، $columnCount ستون", fontWeight = FontWeight.SemiBold)
+        if (rows.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    rows.take(8).forEachIndexed { index, row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            (0 until columnCount).forEach { col ->
+                                Box(Modifier.weight(1f).background(if (index == 0) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(6.dp)).padding(5.dp)) {
+                                    Text(row.getOrNull(col).orEmpty(), style = MaterialTheme.typography.labelSmall, maxLines = 3)
+                                }
+                            }
+                        }
+                    }
+                    if (rows.size > 8) Text("برای نمایش، ۸ ردیف اول نشان داده شده است.", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+        }
+        Button(onClick = { savePicker.launch("Mizkar-Table.xlsx") }, enabled = rows.isNotEmpty() && columnCount > 0, modifier = Modifier.fillMaxWidth()) {
+            Text("ساخت و ذخیره فایل Excel")
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SmartAnalysisScreen(modifier: Modifier = Modifier) {
+    var sourceText by remember { mutableStateOf("") }
+    var summary by remember { mutableStateOf("") }
+    var keywords by remember { mutableStateOf("") }
+    var stats by remember { mutableStateOf("") }
+    val stopWords = remember {
+        setOf("و", "در", "به", "از", "که", "این", "آن", "را", "با", "برای", "است", "هست", "شود", "می", "بر", "یک", "تا", "اما", "یا", "اگر", "هم", "نیز", "بود", "شده", "the", "and", "for", "that", "with", "this", "from", "are", "was", "were", "you", "your")
+    }
+    Column(
+        modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("تحلیل آفلاین متن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("متن را اینجا وارد یا از ابزار استخراج متن کپی کن. تحلیل روی گوشی انجام می‌شود و به اینترنت یا ارسال سند نیاز ندارد. این نسخه خلاصه‌سازی استخراجی و کلیدواژه‌یابی دارد؛ مدل هوش مصنوعی مولد آنلاین نیست.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedTextField(
+            value = sourceText,
+            onValueChange = { sourceText = it },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 190.dp),
+            label = { Text("متن برای تحلیل") },
+            minLines = 7
+        )
+        Button(
+            onClick = {
+                val clean = sourceText.trim()
+                val sentences = clean.split(Regex("(?<=[.!؟?؛])\\s+|\\n+")).map { it.trim() }.filter { it.length > 12 }
+                val chosen = if (sentences.size <= 3) sentences else {
+                    val scored = sentences.mapIndexed { index, sentence ->
+                        val words = Regex("[\\p{L}]{3,}").findAll(sentence.lowercase()).map { it.value }.toList()
+                        index to words.count { it !in stopWords }
+                    }
+                    val top = scored.sortedByDescending { it.second }.take(3).map { it.first }.sorted()
+                    top.map { sentences[it] }
+                }
+                summary = chosen.joinToString("\n\n").ifBlank { "متن کافی برای استخراج خلاصه وجود ندارد." }
+                val frequencies = Regex("[\\p{L}]{3,}").findAll(clean.lowercase()).map { it.value }
+                    .filter { it !in stopWords }
+                    .groupingBy { it }.eachCount().entries.sortedByDescending { it.value }.take(10)
+                keywords = frequencies.joinToString("، ") { "${it.key} (${it.value})" }.ifBlank { "کلیدواژه‌ای پیدا نشد." }
+                val wordCount = Regex("[\\p{L}\\p{N}]+").findAll(clean).count()
+                stats = "تعداد واژه: $wordCount | تعداد جمله: ${sentences.size} | تعداد نویسه: ${clean.length}"
+            },
+            enabled = sourceText.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) { Text("تحلیل متن") }
+        if (summary.isNotEmpty()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("خلاصه استخراجی", fontWeight = FontWeight.Bold)
+                    Text(summary)
+                }
+            }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("کلیدواژه‌های پرتکرار", fontWeight = FontWeight.Bold)
+                    Text(keywords)
+                    Text(stats, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
     }
 }
