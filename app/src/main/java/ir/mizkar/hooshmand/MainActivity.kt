@@ -109,10 +109,11 @@ private data class ToolItem(
 private fun MizkarApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showPdfTool by remember { mutableStateOf(false) }
+    var showOcrTool by remember { mutableStateOf(false) }
 
     val tools = listOf(
         ToolItem("ساخت PDF از تصاویر", "انتخاب چند عکس و ساخت سند", Icons.Outlined.DocumentScanner, true),
-        ToolItem("استخراج متن", "خواندن متن فارسی و انگلیسی", Icons.Outlined.TextSnippet),
+        ToolItem("استخراج متن", "OCR آفلاین فارسی و انگلیسی", Icons.Outlined.TextSnippet, true),
         ToolItem("مدیریت PDF", "ادغام و مدیریت صفحات", Icons.Outlined.PictureAsPdf),
         ToolItem("جدول‌ساز", "تبدیل داده به جدول", Icons.Outlined.TableChart),
         ToolItem("آرشیو اسناد", "مدیریت فایل‌های ذخیره‌شده", Icons.Outlined.FolderOpen),
@@ -125,11 +126,11 @@ private fun MizkarApp() {
                 title = {
                     Column {
                         Text(
-                            if (showPdfTool) "ساخت PDF" else "میزکار هوشمند",
+                            when { showPdfTool -> "ساخت PDF"; showOcrTool -> "استخراج متن"; else -> "میزکار هوشمند" },
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            if (showPdfTool) "تبدیل چند تصویر به یک سند" else "ابزارهای حرفه‌ای اسناد",
+                            when { showPdfTool -> "تبدیل چند تصویر به یک سند"; showOcrTool -> "تشخیص متن فارسی و انگلیسی"; else -> "ابزارهای حرفه‌ای اسناد" },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -140,7 +141,7 @@ private fun MizkarApp() {
                         Text(
                             "بازگشت",
                             modifier = Modifier
-                                .clickable { showPdfTool = false }
+                                .clickable { showPdfTool = false; showOcrTool = false }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -152,7 +153,7 @@ private fun MizkarApp() {
             )
         },
         bottomBar = {
-            if (!showPdfTool) {
+            if (!showPdfTool && !showOcrTool) {
                 NavigationBar {
                     NavigationBarItem(
                         selected = selectedTab == 0,
@@ -177,7 +178,7 @@ private fun MizkarApp() {
         }
     ) { innerPadding ->
         when {
-            showPdfTool -> ImageToPdfScreen(
+            showOcrTool -> OcrScreen(modifier = Modifier.padding(innerPadding))\n            showPdfTool -> ImageToPdfScreen(
                 modifier = Modifier.padding(innerPadding),
                 onBack = { showPdfTool = false }
             )
@@ -199,7 +200,7 @@ private fun MizkarApp() {
 @Composable
 private fun Dashboard(
     tools: List<ToolItem>,
-    onToolClick: () -> Unit,
+    onToolClick: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -241,7 +242,7 @@ private fun Dashboard(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(tools.size) { index ->
-                ToolCard(tools[index], onClick = if (tools[index].available) onToolClick else null)
+                ToolCard(tools[index], onClick = if (tools[index].available) ({ onToolClick(index) }) else null)
             }
         }
     }
@@ -534,6 +535,72 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
     }
 }
 
+@Composable
+private fun OcrScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var selectedImage by remember { mutableStateOf<Uri?>(null) }
+    var recognizedText by remember { mutableStateOf("") }
+    var status by remember { mutableStateOf("یک تصویر از متن فارسی یا انگلیسی انتخاب کن.") }
+    var busy by remember { mutableStateOf(false) }
+    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+
+    val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedImage = uri
+            recognizedText = ""
+            status = "تصویر انتخاب شد. برای شروع استخراج متن بزن."
+        }
+    }
+
+    Column(
+        modifier = modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("استخراج متن از تصویر", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("تشخیص متن فارسی و انگلیسی روی گوشی انجام می‌شود. دریافت اولیه مدل‌ها به اینترنت نیاز دارد؛ پس از آن پردازش آفلاین است.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (selectedImage == null) "انتخاب تصویر" else "تغییر تصویر")
+        }
+        Button(
+            onClick = {
+                val uri = selectedImage ?: return@Button
+                busy = true
+                status = "در حال آماده‌سازی مدل و تشخیص متن..."
+                scope.launch {
+                    val result = runCatching { withContext(Dispatchers.IO) { OcrEngine.recognize(context, uri) } }
+                    busy = false
+                    result.onSuccess {
+                        recognizedText = it
+                        status = "استخراج متن انجام شد. می‌توانی متن را ویرایش یا کپی کنی."
+                    }.onFailure { error ->
+                        status = "استخراج متن ناموفق بود: ${error.localizedMessage ?: "خطای نامشخص"}"
+                    }
+                }
+            },
+            enabled = selectedImage != null && !busy,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            if (busy) CircularProgressIndicator() else Text("استخراج متن فارسی و انگلیسی")
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (recognizedText.isNotEmpty()) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                OutlinedButton(onClick = {
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("متن استخراج‌شده", recognizedText))
+                    android.widget.Toast.makeText(context, "متن کپی شد.", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text("کپی متن") }
+            }
+            OutlinedTextField(
+                value = recognizedText,
+                onValueChange = { recognizedText = it },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                label = { Text("متن استخراج‌شده (قابل ویرایش)") },
+                minLines = 8
+            )
+        }
+    }
+}
 @Composable
 private fun ArchiveScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
