@@ -624,6 +624,20 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
             status = "فایل PDF انتخاب شد. متن تمام صفحات به‌ترتیب استخراج می‌شود."
         }
     }
+    val wordSavePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    ) { destination ->
+        if (destination != null && recognizedText.isNotBlank()) {
+            busy = true
+            status = "در حال ساخت فایل Word..."
+            val content = recognizedText
+            scope.launch {
+                val result = runCatching { withContext(Dispatchers.IO) { DocxExporter.write(context.contentResolver, destination, content) } }
+                busy = false
+                status = result.fold(onSuccess = { "فایل Word با موفقیت ذخیره شد." }, onFailure = { "ساخت Word ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}" })
+            }
+        }
+    }
 
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
@@ -670,6 +684,7 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("متن استخراج‌شده", recognizedText))
                     android.widget.Toast.makeText(context, "متن کپی شد.", android.widget.Toast.LENGTH_SHORT).show()
                 }) { Text("کپی متن") }
+                OutlinedButton(onClick = { wordSavePicker.launch("Extracted-Text.docx") }, enabled = !busy) { Text("ذخیره Word") }
             }
             OutlinedTextField(
                 value = recognizedText,
