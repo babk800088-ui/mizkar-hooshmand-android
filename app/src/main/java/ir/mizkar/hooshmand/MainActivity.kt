@@ -816,9 +816,9 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
         Text("آرشیو محلی اسناد", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(6.dp))
-        Text("PDFهای ساخته‌شده و فایل‌هایی که خودت اضافه می‌کنی در این فهرست نمایش داده می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("فایل‌های PDF ساخته‌شده یا انتخاب‌شده از حافظه گوشی، کارت SD و سرویس‌های ابری اینجا نگهداری می‌شوند. برای انتخاب محل ذخیره خروجی، پنجره ذخیره‌سازی اندروید را استفاده کن.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.height(12.dp))
-        Button(onClick = { importPdf.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) { Text("افزودن PDF از گوشی") }
+        Button(onClick = { importPdf.launch(arrayOf("application/pdf")) }, modifier = Modifier.fillMaxWidth()) { Text("انتخاب PDF از حافظه، کارت SD یا فضای ابری") }
         OutlinedTextField(value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), label = { Text("جست‌وجوی نام سند") }, singleLine = true)
         Spacer(Modifier.height(12.dp))
         if (filtered.isEmpty()) {
@@ -870,7 +870,7 @@ private fun SimpleStatePage(
 @Composable
 private fun TableMakerScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    var rawData by remember { mutableStateOf("عنوان\tمقدار\tتوضیحات\nنمونه ۱\t۱۰۰\tشرح اول\nنمونه ۲\t۲۰۰\tشرح دوم") }
+    var rawData by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("هر ردیف را در یک خط وارد کن؛ ستون‌ها را با Tab یا ویرگول جدا کن.") }
     val lines = rawData.replace("\r", "").lines().filter { it.isNotBlank() }
     val detectedDelimiter = when {
@@ -900,7 +900,8 @@ private fun TableMakerScreen(modifier: Modifier = Modifier) {
             value = rawData,
             onValueChange = { rawData = it },
             modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp),
-            label = { Text("اطلاعات جدول") },
+            label = { Text("داده‌های جدول") },
+            placeholder = { Text("مثال:\nعنوان، تعداد، قیمت\nدفتر، ۲، ۵۰۰۰۰\nخودکار، ۵، ۱۰۰۰۰") },
             minLines = 7
         )
         Text("پیش‌نمایش: ${rows.size} ردیف، $columnCount ستون", fontWeight = FontWeight.SemiBold)
