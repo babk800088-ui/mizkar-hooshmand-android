@@ -303,26 +303,6 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
     val selectedUris = remember { mutableStateListOf<Uri>() }
     var status by remember { mutableStateOf("برای شروع، یک یا چند تصویر انتخاب کن.") }
     var isWorking by remember { mutableStateOf(false) }
-    var showCamera by remember { mutableStateOf(false) }
-
-    val cameraPermission = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) showCamera = true else status = "برای عکس‌برداری باید مجوز دوربین را فعال کنی."
-    }
-
-    if (showCamera) {
-        CameraCaptureScreen(
-            onCaptured = { uri ->
-                selectedUris.add(uri)
-                showCamera = false
-                status = "عکس با موفقیت ثبت و به فهرست تصاویر اضافه شد."
-            },
-            onBack = { showCamera = false }
-        )
-        return
-    }
-
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
@@ -431,7 +411,7 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
             modifier = Modifier.fillMaxWidth()
         ) {
             Icon(Icons.Outlined.DocumentScanner, contentDescription = null)
-            Text("  اسکن هوشمند سند با تشخیص لبه")
+            Text("  اسکن حرفه‌ای: تشخیص گوشه‌ها، برش و صاف‌سازی خودکار")
         }
         OutlinedButton(
             onClick = { imagePicker.launch(arrayOf("image/*")) },
@@ -443,11 +423,11 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
         }
 
         OutlinedButton(
-            onClick = { cameraPermission.launch(android.Manifest.permission.CAMERA) },
+            onClick = { startDocumentScan() },
             enabled = !isWorking,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("  عکس‌برداری با دوربین")
+            Text("  عکس‌برداری با برش خودکار کاغذ")
         }
 
         Text(
