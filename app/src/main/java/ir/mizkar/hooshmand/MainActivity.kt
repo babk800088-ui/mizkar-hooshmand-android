@@ -653,6 +653,20 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
             }
         }
     }
+    val textSavePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { destination ->
+        if (destination != null && recognizedText.isNotBlank()) {
+            busy = true
+            status = "در حال ذخیره فایل متنی..."
+            val content = recognizedText
+            scope.launch {
+                val result = runCatching { withContext(Dispatchers.IO) { TxtExporter.write(context.contentResolver, destination, content) } }
+                busy = false
+                status = result.fold(onSuccess = { "فایل متنی با کدگذاری UTF-8 ذخیره شد." }, onFailure = { "ذخیره فایل متنی ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}" })
+            }
+        }
+    }
     Column(
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -700,6 +714,7 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
                 }) { Text("کپی متن") }
                 OutlinedButton(onClick = { wordSavePicker.launch("Extracted-Text.docx") }, enabled = !busy) { Text("ذخیره Word") }
                 OutlinedButton(onClick = { excelSavePicker.launch("Extracted-Text.xlsx") }, enabled = !busy) { Text("ذخیره Excel") }
+                OutlinedButton(onClick = { textSavePicker.launch("Extracted-Text.txt") }, enabled = !busy) { Text("ذخیره TXT") }
             }
             OutlinedTextField(
                 value = recognizedText,
