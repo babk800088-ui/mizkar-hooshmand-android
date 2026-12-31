@@ -184,7 +184,7 @@ private fun MizkarApp() {
             )
             selectedTab == 0 -> Dashboard(
                 tools = tools,
-                onToolClick = { showPdfTool = true },
+                onToolClick = { index ->\n                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true\n                },
                 modifier = Modifier.padding(innerPadding)
             )
             selectedTab == 1 -> ArchiveScreen(modifier = Modifier.padding(innerPadding))
