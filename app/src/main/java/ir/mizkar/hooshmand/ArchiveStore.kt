@@ -20,9 +20,9 @@ object ArchiveStore {
         File(context.filesDir, "document_archive").apply { mkdirs() }
 
     private fun safeName(value: String): String {
-        var name = value.substringAfterLast('/')
-        listOf("/", "\\\\", ":", "*", "?", "\\\"", "<", ">", "|").forEach { name = name.replace(it, "_") }
-        return name.trim().ifBlank { "سند.pdf" }
+        val invalid = setOf('/', '\\', ':', '*', '?', '"', '<', '>', '|')
+        val clean = value.substringAfterLast('/').map { if (it in invalid) '_' else it }.joinToString("")
+        return clean.trim().ifBlank { "سند.pdf" }
     }
 
     private suspend fun queryName(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
@@ -36,16 +36,16 @@ object ArchiveStore {
         }.getOrNull()
     }
 
-    private suspend fun makeLocalCopy(context: Context, source: Uri, suggestedName: String? = null): Pair<Uri, String> =
+    private suspend fun makeLocalCopy(context: Context, source: Uri): Pair<Uri, String> =
         withContext(Dispatchers.IO) {
-            val displayName = safeName(suggestedName ?: queryName(context, source) ?: "سند.pdf")
+            val displayName = safeName(queryName(context, source) ?: "سند.pdf")
             val base = displayName.substringBeforeLast('.', displayName)
             val ext = displayName.substringAfterLast('.', "pdf").let { if (it == displayName) "pdf" else it }
-            val target = File(archiveDir(context), "${base}_${System.currentTimeMillis()}.$ext")
+            val target = File(archiveDir(context), "\${base}_\${System.currentTimeMillis()}.$ext")
             context.contentResolver.openInputStream(source)?.use { input ->
                 FileOutputStream(target).use { output -> input.copyTo(output) }
             } ?: error("خواندن فایل انتخاب‌شده ممکن نیست.")
-            val localUri = FileProvider.getUriForFile(context, "${context.packageName}.files", target)
+            val localUri = FileProvider.getUriForFile(context, "\${context.packageName}.files", target)
             localUri to displayName
         }
 
@@ -55,8 +55,7 @@ object ArchiveStore {
         val legacyUris = prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().toList()
         legacyUris.forEach { raw ->
             runCatching {
-                val source = Uri.parse(raw)
-                val (localUri, name) = makeLocalCopy(context, source)
+                val (localUri, name) = makeLocalCopy(context, Uri.parse(raw))
                 dao.upsert(ArchivedDocumentEntity(localUri.toString(), name, System.currentTimeMillis()))
             }
         }
@@ -80,7 +79,7 @@ object ArchiveStore {
         val dao = ArchiveDatabase.get(context).documents()
         migrateLegacy(context, dao)
         dao.delete(uri.toString())
-        if (uri.authority == "${context.packageName}.files") {
+        if (uri.authority == "\${context.packageName}.files") {
             runCatching {
                 val fileName = uri.lastPathSegment ?: return@runCatching
                 val file = File(archiveDir(context), fileName)
