@@ -137,7 +137,7 @@ private fun MizkarApp() {
                     }
                 },
                 navigationIcon = {
-                    if (showPdfTool) {
+                    if (showPdfTool || showOcrTool) {
                         Text(
                             "بازگشت",
                             modifier = Modifier
@@ -178,13 +178,16 @@ private fun MizkarApp() {
         }
     ) { innerPadding ->
         when {
-            showOcrTool -> OcrScreen(modifier = Modifier.padding(innerPadding))\n            showPdfTool -> ImageToPdfScreen(
+            showOcrTool -> OcrScreen(modifier = Modifier.padding(innerPadding))
+            showPdfTool -> ImageToPdfScreen(
                 modifier = Modifier.padding(innerPadding),
                 onBack = { showPdfTool = false }
             )
             selectedTab == 0 -> Dashboard(
                 tools = tools,
-                onToolClick = { index ->\n                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true\n                },
+                onToolClick = { index ->
+                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true
+                },
                 modifier = Modifier.padding(innerPadding)
             )
             selectedTab == 1 -> ArchiveScreen(modifier = Modifier.padding(innerPadding))
