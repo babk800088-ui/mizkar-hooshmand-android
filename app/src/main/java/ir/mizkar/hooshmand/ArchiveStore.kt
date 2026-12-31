@@ -3,41 +3,57 @@ package ir.mizkar.hooshmand
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class ArchivedDocument(val uri: Uri, val name: String)
 
 object ArchiveStore {
     private const val PREFS = "document_archive"
     private const val KEY_URIS = "saved_pdf_uris"
+    private const val KEY_MIGRATED = "room_migration_complete"
 
-    fun add(context: Context, uri: Uri) {
+    private suspend fun migrateLegacy(context: Context, dao: ArchivedDocumentDao) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saved = prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().toMutableSet()
-        saved.add(uri.toString())
-        prefs.edit().putStringSet(KEY_URIS, saved).apply()
-    }
-
-    fun list(context: Context): List<ArchivedDocument> {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().mapNotNull { raw ->
+        if (prefs.getBoolean(KEY_MIGRATED, false)) return
+        val legacyUris = prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().toList()
+        legacyUris.forEach { raw ->
             runCatching {
                 val uri = Uri.parse(raw)
-                var name: String? = null
-                context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                    if (cursor.moveToFirst()) {
-                        val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                        if (index >= 0) name = cursor.getString(index)
-                    }
-                }
-                ArchivedDocument(uri, name ?: "سند PDF")
-            }.getOrNull()
-        }.sortedBy { it.name.lowercase() }
+                val name = queryName(context, uri) ?: "سند PDF"
+                dao.upsert(ArchivedDocumentEntity(raw, name, System.currentTimeMillis()))
+            }
+        }
+        prefs.edit().putBoolean(KEY_MIGRATED, true).apply()
     }
 
-    fun remove(context: Context, uri: Uri) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val saved = prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().toMutableSet()
-        saved.remove(uri.toString())
-        prefs.edit().putStringSet(KEY_URIS, saved).apply()
+    private suspend fun queryName(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index >= 0) cursor.getString(index) else null
+                } else null
+            }
+        }.getOrNull()
+    }
+
+    suspend fun add(context: Context, uri: Uri) {
+        val dao = ArchiveDatabase.get(context).documents()
+        migrateLegacy(context, dao)
+        val name = queryName(context, uri) ?: "سند PDF"
+        dao.upsert(ArchivedDocumentEntity(uri.toString(), name, System.currentTimeMillis()))
+    }
+
+    suspend fun list(context: Context): List<ArchivedDocument> {
+        val dao = ArchiveDatabase.get(context).documents()
+        migrateLegacy(context, dao)
+        return dao.getAll().map { ArchivedDocument(Uri.parse(it.uri), it.name) }
+    }
+
+    suspend fun remove(context: Context, uri: Uri) {
+        val dao = ArchiveDatabase.get(context).documents()
+        migrateLegacy(context, dao)
+        dao.delete(uri.toString())
     }
 }
