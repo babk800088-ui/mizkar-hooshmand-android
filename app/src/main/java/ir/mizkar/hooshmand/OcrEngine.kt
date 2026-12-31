@@ -29,7 +29,7 @@ object OcrEngine {
         try {
             if (!api.init(tessRoot.absolutePath, "fas+eng")) error("راه‌اندازی موتور OCR ناموفق بود.")
             api.setImage(scaled)
-            return api.utF8Text?.trim().orEmpty().ifBlank { "متنی در تصویر تشخیص داده نشد." }
+            return api.getUTF8Text()?.trim().orEmpty().ifBlank { "متنی در تصویر تشخیص داده نشد." }
         } finally {
             api.recycle()
             scaled.recycle()
