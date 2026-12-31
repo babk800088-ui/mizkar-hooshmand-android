@@ -31,9 +31,19 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Build release APK (unsigned)
+        run: gradle --no-daemon :app:assembleRelease
+
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: mizkar-hooshmand-debug
           path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+
+      - name: Upload unsigned release APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mizkar-hooshmand-release-unsigned
+          path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
