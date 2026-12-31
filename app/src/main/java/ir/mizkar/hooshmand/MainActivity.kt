@@ -542,17 +542,27 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
 private fun OcrScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var selectedImage by remember { mutableStateOf<Uri?>(null) }
+    var selectedUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedIsPdf by remember { mutableStateOf(false) }
     var recognizedText by remember { mutableStateOf("") }
-    var status by remember { mutableStateOf("یک تصویر از متن فارسی یا انگلیسی انتخاب کن.") }
+    var status by remember { mutableStateOf("یک تصویر یا فایل PDF انتخاب کن.") }
     var busy by remember { mutableStateOf(false) }
     val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            selectedImage = uri
+            selectedUri = uri
+            selectedIsPdf = false
             recognizedText = ""
             status = "تصویر انتخاب شد. برای شروع استخراج متن بزن."
+        }
+    }
+    val pdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedUri = uri
+            selectedIsPdf = true
+            recognizedText = ""
+            status = "فایل PDF انتخاب شد. متن تمام صفحات به‌ترتیب استخراج می‌شود."
         }
     }
 
@@ -560,18 +570,26 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("استخراج متن از تصویر", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("استخراج متن از تصویر و PDF", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("تشخیص متن فارسی و انگلیسی روی گوشی انجام می‌شود. دریافت اولیه مدل‌ها به اینترنت نیاز دارد؛ پس از آن پردازش آفلاین است.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedButton(onClick = { imagePicker.launch(arrayOf("image/*")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
-            Text(if (selectedImage == null) "انتخاب تصویر" else "تغییر تصویر")
+            Text(if (selectedUri != null && !selectedIsPdf) "تغییر تصویر" else "انتخاب تصویر")
+        }
+        OutlinedButton(onClick = { pdfPicker.launch(arrayOf("application/pdf")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Text(if (selectedUri != null && selectedIsPdf) "تغییر PDF" else "انتخاب فایل PDF چندصفحه‌ای")
         }
         Button(
             onClick = {
-                val uri = selectedImage ?: return@Button
+                val uri = selectedUri ?: return@Button
                 busy = true
-                status = "در حال آماده‌سازی مدل و تشخیص متن..."
+                status = if (selectedIsPdf) "در حال استخراج متن صفحه‌به‌صفحه از PDF..." else "در حال آماده‌سازی مدل و تشخیص متن..."
+                val isPdf = selectedIsPdf
                 scope.launch {
-                    val result = runCatching { withContext(Dispatchers.IO) { OcrEngine.recognize(context, uri) } }
+                    val result = runCatching {
+                        withContext(Dispatchers.IO) {
+                            if (isPdf) OcrEngine.recognizePdf(context, uri) else OcrEngine.recognize(context, uri)
+                        }
+                    }
                     busy = false
                     result.onSuccess {
                         recognizedText = it
@@ -581,10 +599,10 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
                     }
                 }
             },
-            enabled = selectedImage != null && !busy,
+            enabled = selectedUri != null && !busy,
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (busy) CircularProgressIndicator() else Text("استخراج متن فارسی و انگلیسی")
+            if (busy) CircularProgressIndicator() else Text("استخراج متن")
         }
         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (recognizedText.isNotEmpty()) {
