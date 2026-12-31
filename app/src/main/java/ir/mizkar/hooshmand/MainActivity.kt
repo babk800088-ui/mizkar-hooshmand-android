@@ -607,6 +607,7 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
 @Composable
 private fun ArchiveScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val documents = remember { mutableStateListOf<ArchivedDocument>() }
     var search by remember { mutableStateOf("") }
     var previewUri by remember { mutableStateOf<Uri?>(null) }
