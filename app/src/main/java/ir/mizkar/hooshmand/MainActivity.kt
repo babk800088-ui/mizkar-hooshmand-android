@@ -611,7 +611,7 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
     var search by remember { mutableStateOf("") }
     var previewUri by remember { mutableStateOf<Uri?>(null) }
 
-    fun refreshArchive() {
+    suspend fun refreshArchive() {
         documents.clear()
         documents.addAll(ArchiveStore.list(context))
     }
@@ -621,8 +621,10 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
     val importPdf = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            ArchiveStore.add(context, uri)
-            refreshArchive()
+            scope.launch {
+                ArchiveStore.add(context, uri)
+                refreshArchive()
+            }
         }
     }
 
@@ -654,8 +656,10 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { previewUri = document.uri }) { Text("پیش‌نمایش") }
                                 OutlinedButton(onClick = {
-                                    ArchiveStore.remove(context, document.uri)
-                                    documents.remove(document)
+                                    scope.launch {
+                                        ArchiveStore.remove(context, document.uri)
+                                        documents.remove(document)
+                                    }
                                 }) { Text("حذف از فهرست") }
                             }
                         }
