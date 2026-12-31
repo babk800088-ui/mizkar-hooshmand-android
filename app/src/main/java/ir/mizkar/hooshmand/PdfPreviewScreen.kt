@@ -45,7 +45,7 @@ fun PdfPreviewScreen(uri: Uri, onBack: () -> Unit) {
     var pageIndex by remember(uri) { mutableStateOf(0) }
     var bitmap by remember(uri, pageIndex) { mutableStateOf<Bitmap?>(null) }
     var loading by remember(uri, pageIndex) { mutableStateOf(true) }
-    var error by remember(uri) { mutableStateOf<String?>(null) }
+    var errorMessage by remember(uri) { mutableStateOf<String?>(null) }
     var fileName by remember(uri) { mutableStateOf("PDF") }
     var fileSize by remember(uri) { mutableStateOf<Long?>(null) }
 
@@ -62,7 +62,7 @@ fun PdfPreviewScreen(uri: Uri, onBack: () -> Unit) {
                 }
                 val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: error("فایل قابل دسترسی نیست.")
                 descriptor.use { fd -> PdfRenderer(fd).use { renderer -> pageCount = renderer.pageCount } }
-            }.onFailure { error = it.localizedMessage ?: "خواندن فایل ناموفق بود." }
+            }.onFailure { errorMessage = it.localizedMessage ?: "خواندن فایل ناموفق بود." }
         }
     }
 
@@ -86,7 +86,7 @@ fun PdfPreviewScreen(uri: Uri, onBack: () -> Unit) {
                 }
             }
         }
-        result.onSuccess { bitmap = it }.onFailure { error = it.localizedMessage ?: "نمایش صفحه ناموفق بود." }
+        result.onSuccess { bitmap = it }.onFailure { errorMessage = it.localizedMessage ?: "نمایش صفحه ناموفق بود." }
         loading = false
     }
 
@@ -107,7 +107,7 @@ fun PdfPreviewScreen(uri: Uri, onBack: () -> Unit) {
         Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
             when {
                 loading -> CircularProgressIndicator(Modifier.padding(32.dp))
-                error != null -> Text(error ?: "خطا", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
+                errorMessage != null -> Text(errorMessage ?: "خطا", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(20.dp))
                 bitmap != null -> Image(bitmap!!.asImageBitmap(), contentDescription = "صفحه ${pageIndex + 1}", modifier = Modifier.fillMaxWidth(), contentScale = ContentScale.FillWidth)
                 else -> Text("صفحه‌ای برای نمایش وجود ندارد.")
             }
