@@ -1,6 +1,7 @@
 package ir.mizkar.hooshmand
 
 import android.app.Activity
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -22,6 +23,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Description
@@ -41,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -179,11 +183,7 @@ private fun MizkarApp() {
                 onToolClick = { showPdfTool = true },
                 modifier = Modifier.padding(innerPadding)
             )
-            selectedTab == 1 -> SimpleStatePage(
-                title = "آرشیو اسناد",
-                message = "بخش آرشیو محلی در مرحله بعدی توسعه اضافه می‌شود.",
-                modifier = Modifier.padding(innerPadding)
-            )
+            selectedTab == 1 -> ArchiveScreen(modifier = Modifier.padding(innerPadding))
             else -> SimpleStatePage(
                 title = "تنظیمات",
                 message = "تنظیمات زبان، ظاهر، حریم خصوصی و حساب حرفه‌ای در مراحل بعدی اضافه می‌شوند.",
@@ -373,7 +373,16 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
                 }
                 isWorking = false
                 status = result.fold(
-                    onSuccess = { "PDF با موفقیت در محل انتخاب‌شده ذخیره شد." },
+                    onSuccess = {
+                        runCatching {
+                            context.contentResolver.takePersistableUriPermission(
+                                destination,
+                                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            )
+                        }
+                        ArchiveStore.add(context, destination)
+                        "PDF با موفقیت ذخیره و به آرشیو اسناد اضافه شد."
+                    },
                     onFailure = { error -> "ساخت PDF ناموفق بود: ${error.localizedMessage ?: "خطای ناشناخته"}" }
                 )
             }
@@ -462,6 +471,69 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
     }
 }
 
+@Composable
+private fun ArchiveScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val documents = remember { mutableStateListOf<ArchivedDocument>() }
+    var search by remember { mutableStateOf("") }
+
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        documents.clear()
+        documents.addAll(ArchiveStore.list(context))
+    }
+
+    val filtered = documents.filter { it.name.contains(search, ignoreCase = true) }
+    Column(modifier = modifier.fillMaxSize().padding(16.dp)) {
+        Text("آرشیو محلی اسناد", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(6.dp))
+        Text("PDFهایی که با میزکار هوشمند ساخته‌ای در این فهرست ثبت می‌شوند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = search,
+            onValueChange = { search = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("جست‌وجوی نام سند") },
+            singleLine = true
+        )
+        Spacer(Modifier.height(12.dp))
+        if (filtered.isEmpty()) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(if (documents.isEmpty()) "هنوز سندی در آرشیو ثبت نشده است." else "سندی با این نام پیدا نشد.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        } else {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(filtered, key = { it.uri.toString() }) { document ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(document.name, fontWeight = FontWeight.SemiBold)
+                            Spacer(Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    runCatching {
+                                        val intent = Intent(Intent.ACTION_VIEW).apply {
+                                            setDataAndType(document.uri, "application/pdf")
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(intent)
+                                    }.onFailure {
+                                        android.widget.Toast.makeText(context, "برنامه‌ای برای باز کردن PDF پیدا نشد.", android.widget.Toast.LENGTH_SHORT).show()
+                                    }
+                                }) { Text("باز کردن") }
+                                OutlinedButton(onClick = {
+                                    ArchiveStore.remove(context, document.uri)
+                                    documents.remove(document)
+                                }) { Text("حذف از فهرست") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 @Composable
 private fun SimpleStatePage(
     title: String,
