@@ -115,12 +115,12 @@ private fun MizkarApp() {
     var showAnalysisTool by remember { mutableStateOf(false) }
 
     val tools = listOf(
-        ToolItem("ساخت PDF از تصاویر", "انتخاب چند عکس و ساخت سند", Icons.Outlined.DocumentScanner, true),
-        ToolItem("استخراج متن", "OCR آفلاین فارسی و انگلیسی", Icons.Outlined.TextSnippet, true),
-        ToolItem("مدیریت PDF", "ادغام فایل‌های PDF", Icons.Outlined.PictureAsPdf, true),
-        ToolItem("جدول‌ساز", "ساخت جدول و خروجی Excel", Icons.Outlined.TableChart, true),
+        ToolItem("اسکن و ساخت PDF", "اسکن خودکار برگه یا تبدیل عکس به PDF", Icons.Outlined.DocumentScanner, true),
+        ToolItem("تبدیل عکس و PDF به متن", "تشخیص متن فارسی و انگلیسی و خروجی فایل", Icons.Outlined.TextSnippet, true),
+        ToolItem("ویرایش و ادغام PDF", "ادغام فایل‌ها، جابه‌جایی و حذف صفحات", Icons.Outlined.PictureAsPdf, true),
+        ToolItem("تبدیل متن به جدول Excel", "چیدن داده‌های جداشده در ستون‌ها و ردیف‌ها", Icons.Outlined.TableChart, true),
         ToolItem("آرشیو اسناد", "مدیریت فایل‌های ذخیره‌شده", Icons.Outlined.FolderOpen, true),
-        ToolItem("تحلیل هوشمند", "خلاصه و کلیدواژه متن", Icons.Outlined.Description, true)
+        ToolItem("تحلیل متن", "خلاصه استخراجی، کلیدواژه‌ها و آمار متن", Icons.Outlined.Description, true)
     )
 
     Scaffold(
@@ -129,11 +129,11 @@ private fun MizkarApp() {
                 title = {
                     Column {
                         Text(
-                            when { showPdfTool -> "ساخت PDF"; showOcrTool -> "استخراج متن"; showPdfManager -> "مدیریت PDF"; showTableTool -> "جدول‌ساز"; showAnalysisTool -> "تحلیل هوشمند"; else -> "میزکار هوشمند" },
+                            when { showPdfTool -> "ساخت PDF"; showOcrTool -> "استخراج متن"; showPdfManager -> "مدیریت PDF"; showTableTool -> "جدول‌ساز"; showAnalysisTool -> "تحلیل متن"; else -> "میزکار هوشمند" },
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            when { showPdfTool -> "تبدیل چند تصویر به یک سند"; showOcrTool -> "تشخیص متن فارسی و انگلیسی"; showPdfManager -> "ادغام فایل‌های PDF"; showTableTool -> "ساخت جدول و خروجی Excel"; showAnalysisTool -> "تحلیل آفلاین متن فارسی و انگلیسی"; else -> "ابزارهای حرفه‌ای اسناد" },
+                            when { showPdfTool -> "تبدیل چند تصویر به یک سند"; showOcrTool -> "تشخیص متن فارسی و انگلیسی"; showPdfManager -> "ادغام فایل‌های PDF"; showTableTool -> "ساخت جدول و خروجی Excel"; showAnalysisTool -> "خلاصه استخراجی، کلیدواژه و آمار متن"; else -> "ابزارهای حرفه‌ای اسناد" },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -226,14 +226,14 @@ private fun Dashboard(
         ) {
             Column(Modifier.padding(20.dp)) {
                 Text(
-                    "همه ابزارهای اسناد، یک‌جا",
+                    "از عکس و سند تا فایل آماده",
                     color = Color.White,
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
                 Spacer(Modifier.height(7.dp))
                 Text(
-                    "پردازش فایل‌ها با حفظ حریم خصوصی و کنترل شما",
+                    "اسکن، استخراج متن، ویرایش PDF و ساخت فایل‌های قابل استفاده",
                     color = Color(0xFFD4E3F3),
                     style = MaterialTheme.typography.bodyMedium
                 )
@@ -241,7 +241,7 @@ private fun Dashboard(
         }
 
         Spacer(Modifier.height(22.dp))
-        Text("ابزارهای میزکار", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+        Text("چه کاری می‌خواهی انجام بدهی؟", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(12.dp))
 
         LazyVerticalGrid(
@@ -420,14 +420,6 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
         ) {
             Icon(Icons.Outlined.DocumentScanner, contentDescription = null)
             Text("  انتخاب تصاویر از گوشی")
-        }
-
-        OutlinedButton(
-            onClick = { startDocumentScan() },
-            enabled = !isWorking,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("  عکس‌برداری با برش خودکار کاغذ")
         }
 
         Text(
@@ -948,7 +940,7 @@ private fun SmartAnalysisScreen(modifier: Modifier = Modifier) {
         modifier = modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("تحلیل آفلاین متن", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("تحلیل متن: خلاصه، کلیدواژه و آمار", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
         Text("متن را اینجا وارد یا از ابزار استخراج متن کپی کن. تحلیل روی گوشی انجام می‌شود و به اینترنت یا ارسال سند نیاز ندارد. این نسخه خلاصه‌سازی استخراجی و کلیدواژه‌یابی دارد؛ مدل هوش مصنوعی مولد آنلاین نیست.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         OutlinedTextField(
             value = sourceText,
