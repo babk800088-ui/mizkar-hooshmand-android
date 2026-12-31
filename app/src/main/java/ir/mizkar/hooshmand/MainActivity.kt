@@ -110,11 +110,12 @@ private fun MizkarApp() {
     var selectedTab by remember { mutableIntStateOf(0) }
     var showPdfTool by remember { mutableStateOf(false) }
     var showOcrTool by remember { mutableStateOf(false) }
+    var showPdfManager by remember { mutableStateOf(false) }
 
     val tools = listOf(
         ToolItem("ساخت PDF از تصاویر", "انتخاب چند عکس و ساخت سند", Icons.Outlined.DocumentScanner, true),
         ToolItem("استخراج متن", "OCR آفلاین فارسی و انگلیسی", Icons.Outlined.TextSnippet, true),
-        ToolItem("مدیریت PDF", "ادغام و مدیریت صفحات", Icons.Outlined.PictureAsPdf),
+        ToolItem("مدیریت PDF", "ادغام فایل‌های PDF", Icons.Outlined.PictureAsPdf, true),
         ToolItem("جدول‌ساز", "تبدیل داده به جدول", Icons.Outlined.TableChart),
         ToolItem("آرشیو اسناد", "مدیریت فایل‌های ذخیره‌شده", Icons.Outlined.FolderOpen),
         ToolItem("تحلیل هوشمند", "خلاصه‌سازی و پرسش از سند", Icons.Outlined.Description)
@@ -126,22 +127,22 @@ private fun MizkarApp() {
                 title = {
                     Column {
                         Text(
-                            when { showPdfTool -> "ساخت PDF"; showOcrTool -> "استخراج متن"; else -> "میزکار هوشمند" },
+                            when { showPdfTool -> "ساخت PDF"; showOcrTool -> "استخراج متن"; showPdfManager -> "مدیریت PDF"; else -> "میزکار هوشمند" },
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            when { showPdfTool -> "تبدیل چند تصویر به یک سند"; showOcrTool -> "تشخیص متن فارسی و انگلیسی"; else -> "ابزارهای حرفه‌ای اسناد" },
+                            when { showPdfTool -> "تبدیل چند تصویر به یک سند"; showOcrTool -> "تشخیص متن فارسی و انگلیسی"; showPdfManager -> "ادغام فایل‌های PDF"; else -> "ابزارهای حرفه‌ای اسناد" },
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 },
                 navigationIcon = {
-                    if (showPdfTool || showOcrTool) {
+                    if (showPdfTool || showOcrTool || showPdfManager) {
                         Text(
                             "بازگشت",
                             modifier = Modifier
-                                .clickable { showPdfTool = false; showOcrTool = false }
+                                .clickable { showPdfTool = false; showOcrTool = false; showPdfManager = false }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -153,7 +154,7 @@ private fun MizkarApp() {
             )
         },
         bottomBar = {
-            if (!showPdfTool && !showOcrTool) {
+            if (!showPdfTool && !showOcrTool && !showPdfManager) {
                 NavigationBar {
                     NavigationBarItem(
                         selected = selectedTab == 0,
@@ -179,6 +180,7 @@ private fun MizkarApp() {
     ) { innerPadding ->
         when {
             showOcrTool -> OcrScreen(modifier = Modifier.padding(innerPadding))
+            showPdfManager -> PdfManagerScreen(modifier = Modifier.padding(innerPadding))
             showPdfTool -> ImageToPdfScreen(
                 modifier = Modifier.padding(innerPadding),
                 onBack = { showPdfTool = false }
@@ -186,7 +188,7 @@ private fun MizkarApp() {
             selectedTab == 0 -> Dashboard(
                 tools = tools,
                 onToolClick = { index ->
-                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true
+                    if (index == 0) showPdfTool = true else if (index == 1) showOcrTool = true else if (index == 2) showPdfManager = true
                 },
                 modifier = Modifier.padding(innerPadding)
             )
@@ -538,6 +540,63 @@ private fun ImageToPdfScreen(modifier: Modifier = Modifier, onBack: () -> Unit) 
     }
 }
 
+@Composable
+private fun PdfManagerScreen(modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val selected = remember { mutableStateListOf<Uri>() }
+    var status by remember { mutableStateOf("چند فایل PDF را به‌ترتیب دلخواه انتخاب کن.") }
+    var busy by remember { mutableStateOf(false) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        selected.clear()
+        selected.addAll(uris)
+        status = if (uris.isEmpty()) "فایلی انتخاب نشد." else "${uris.size} فایل انتخاب شد؛ ترتیب فهرست، ترتیب صفحات خروجی است."
+    }
+    val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
+        if (destination != null && selected.isNotEmpty()) {
+            busy = true
+            status = "در حال ادغام PDFها؛ لطفاً برنامه را نبند..."
+            val inputs = selected.toList()
+            scope.launch {
+                val result = runCatching { withContext(Dispatchers.IO) { PdfManager.merge(context.contentResolver, inputs, destination) } }
+                busy = false
+                result.onSuccess {
+                    runCatching { ArchiveStore.add(context, destination) }
+                    status = "ادغام با موفقیت انجام شد و فایل به آرشیو اضافه شد."
+                }.onFailure { status = "ادغام ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}" }
+            }
+        }
+    }
+    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("ادغام چند فایل PDF", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+        Text("فایل‌ها به‌ترتیب فهرست به یک PDF تبدیل می‌شوند. هر بار فقط یک صفحه پردازش می‌شود تا فشار حافظه کمتر بماند.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Button(onClick = { picker.launch(arrayOf("application/pdf")) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("انتخاب چند فایل PDF") }
+        Text("فایل‌های انتخاب‌شده: ${selected.size}", fontWeight = FontWeight.SemiBold)
+        if (selected.isNotEmpty()) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(selected.toList(), key = { it.toString() }) { uri ->
+                    val index = selected.indexOf(uri)
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("فایل ${index + 1}", fontWeight = FontWeight.Medium)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(onClick = { if (index > 0) { val item = selected.removeAt(index); selected.add(index - 1, item) } }, enabled = index > 0 && !busy, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("↑") }
+                                OutlinedButton(onClick = { if (index < selected.lastIndex) { val item = selected.removeAt(index); selected.add(index + 1, item) } }, enabled = index < selected.lastIndex && !busy, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("↓") }
+                                OutlinedButton(onClick = { selected.removeAt(index) }, enabled = !busy, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("حذف") }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        Button(onClick = { save.launch("Merged-Document.pdf") }, enabled = selected.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
+            if (busy) CircularProgressIndicator() else Text("ادغام و ذخیره PDF")
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
 @Composable
 private fun OcrScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
