@@ -3,8 +3,11 @@ package ir.mizkar.hooshmand
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
 
 data class ArchivedDocument(val uri: Uri, val name: String)
 
@@ -13,19 +16,12 @@ object ArchiveStore {
     private const val KEY_URIS = "saved_pdf_uris"
     private const val KEY_MIGRATED = "room_migration_complete"
 
-    private suspend fun migrateLegacy(context: Context, dao: ArchivedDocumentDao) {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_MIGRATED, false)) return
-        val legacyUris = prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().toList()
-        legacyUris.forEach { raw ->
-            runCatching {
-                val uri = Uri.parse(raw)
-                val name = queryName(context, uri) ?: "سند PDF"
-                dao.upsert(ArchivedDocumentEntity(raw, name, System.currentTimeMillis()))
-            }
-        }
-        prefs.edit().putBoolean(KEY_MIGRATED, true).apply()
-    }
+    private fun archiveDir(context: Context): File =
+        File(context.filesDir, "document_archive").apply { mkdirs() }
+
+    private fun safeName(value: String): String =
+        value.substringAfterLast('/').replace(Regex("[\\\\/:*?\\"<>|]"), "_")
+            .trim().ifBlank { "سند.pdf" }
 
     private suspend fun queryName(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
@@ -38,18 +34,38 @@ object ArchiveStore {
         }.getOrNull()
     }
 
-    suspend fun add(context: Context, uri: Uri) {
-        // Keep the document-provider grant across app restarts whenever the provider supports it.
-        runCatching {
-            context.contentResolver.takePersistableUriPermission(
-                uri,
-                android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-            )
+    private suspend fun makeLocalCopy(context: Context, source: Uri, suggestedName: String? = null): Pair<Uri, String> =
+        withContext(Dispatchers.IO) {
+            val displayName = safeName(suggestedName ?: queryName(context, source) ?: "سند.pdf")
+            val base = displayName.substringBeforeLast('.', displayName)
+            val ext = displayName.substringAfterLast('.', "pdf").let { if (it == displayName) "pdf" else it }
+            val target = File(archiveDir(context), "${base}_${System.currentTimeMillis()}.$ext")
+            context.contentResolver.openInputStream(source)?.use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            } ?: error("خواندن فایل انتخاب‌شده ممکن نیست.")
+            val localUri = FileProvider.getUriForFile(context, "${context.packageName}.files", target)
+            localUri to displayName
         }
+
+    private suspend fun migrateLegacy(context: Context, dao: ArchivedDocumentDao) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_MIGRATED, false)) return
+        val legacyUris = prefs.getStringSet(KEY_URIS, emptySet()).orEmpty().toList()
+        legacyUris.forEach { raw ->
+            runCatching {
+                val source = Uri.parse(raw)
+                val (localUri, name) = makeLocalCopy(context, source)
+                dao.upsert(ArchivedDocumentEntity(localUri.toString(), name, System.currentTimeMillis()))
+            }
+        }
+        prefs.edit().putBoolean(KEY_MIGRATED, true).apply()
+    }
+
+    suspend fun add(context: Context, uri: Uri) {
         val dao = ArchiveDatabase.get(context).documents()
         migrateLegacy(context, dao)
-        val name = queryName(context, uri) ?: "سند PDF"
-        dao.upsert(ArchivedDocumentEntity(uri.toString(), name, System.currentTimeMillis()))
+        val (localUri, name) = makeLocalCopy(context, uri)
+        dao.upsert(ArchivedDocumentEntity(localUri.toString(), name, System.currentTimeMillis()))
     }
 
     suspend fun list(context: Context): List<ArchivedDocument> {
@@ -62,5 +78,11 @@ object ArchiveStore {
         val dao = ArchiveDatabase.get(context).documents()
         migrateLegacy(context, dao)
         dao.delete(uri.toString())
+        if (uri.authority == "${context.packageName}.files") {
+            runCatching {
+                val file = File(uri.path ?: "")
+                if (file.canonicalPath.startsWith(archiveDir(context).canonicalPath)) file.delete()
+            }
+        }
     }
 }
