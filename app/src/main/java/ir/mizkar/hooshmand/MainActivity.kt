@@ -682,12 +682,85 @@ private fun OcrScreen(modifier: Modifier = Modifier) {
     }
 }
 @Composable
+private fun PdfPageEditorScreen(uri: Uri, onBack: () -> Unit, onSaved: (Uri) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val order = remember(uri) { mutableStateListOf<Int>() }
+    var busy by remember { mutableStateOf(true) }
+    var status by remember { mutableStateOf("در حال خواندن صفحات PDF...") }
+    val savePicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { destination ->
+        if (destination != null && order.isNotEmpty()) {
+            busy = true
+            status = "در حال ساخت نسخه جدید PDF..."
+            val requestedOrder = order.toList()
+            scope.launch {
+                val result = runCatching { withContext(Dispatchers.IO) { PdfManager.rewritePages(context.contentResolver, uri, destination, requestedOrder) } }
+                busy = false
+                result.onSuccess {
+                    runCatching { context.contentResolver.takePersistableUriPermission(destination, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                    onSaved(destination)
+                    status = "نسخه ویرایش‌شده ذخیره شد و به آرشیو اضافه شد."
+                }.onFailure { status = "ذخیره ناموفق بود: ${it.localizedMessage ?: "خطای نامشخص"}" }
+            }
+        }
+    }
+    androidx.compose.runtime.LaunchedEffect(uri) {
+        val result = withContext(Dispatchers.IO) {
+            runCatching {
+                val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: error("فایل PDF قابل خواندن نیست.")
+                descriptor.use { fd -> android.graphics.pdf.PdfRenderer(fd).use { it.pageCount } }
+            }
+        }
+        result.onSuccess { count ->
+            order.clear()
+            order.addAll((0 until count).toList())
+            status = if (count > 0) "برای تغییر ترتیب از فلش‌ها استفاده کن؛ با حذف، صفحه از نسخه جدید کنار گذاشته می‌شود." else "این PDF صفحه‌ای ندارد."
+        }.onFailure { status = it.localizedMessage ?: "خواندن PDF ناموفق بود." }
+        busy = false
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+            Text("مدیریت صفحات PDF", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            OutlinedButton(onClick = onBack, enabled = !busy) { Text("بازگشت") }
+        }
+        Text("صفحه‌های فهرست‌شده: ${order.size}", fontWeight = FontWeight.SemiBold)
+        if (order.isNotEmpty()) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(order.toList(), key = { it }) { originalPage ->
+                    val index = order.indexOf(originalPage)
+                    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Column {
+                                Text("صفحه خروجی ${index + 1}", fontWeight = FontWeight.SemiBold)
+                                Text("صفحه اصلی ${originalPage + 1}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                OutlinedButton(onClick = { val item = order.removeAt(index); order.add(index - 1, item) }, enabled = index > 0 && !busy, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("↑") }
+                                OutlinedButton(onClick = { val item = order.removeAt(index); order.add(index + 1, item) }, enabled = index < order.lastIndex && !busy, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("↓") }
+                                OutlinedButton(onClick = { order.removeAt(index); status = "صفحه از نسخه خروجی حذف شد؛ فایل اصلی دست‌نخورده می‌ماند." }, enabled = !busy && order.size > 1, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)) { Text("حذف") }
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        Button(onClick = { savePicker.launch("Edited-Document.pdf") }, enabled = order.isNotEmpty() && !busy, modifier = Modifier.fillMaxWidth()) {
+            if (busy) CircularProgressIndicator() else Text("ذخیره نسخه جدید PDF")
+        }
+        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("فایل اصلی تغییر نمی‌کند؛ نسخه جدید با ترتیب انتخابی ذخیره می‌شود.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+@Composable
 private fun ArchiveScreen(modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val documents = remember { mutableStateListOf<ArchivedDocument>() }
     var search by remember { mutableStateOf("") }
     var previewUri by remember { mutableStateOf<Uri?>(null) }
+    var editorUri by remember { mutableStateOf<Uri?>(null) }
 
     suspend fun refreshArchive() {
         documents.clear()
@@ -704,6 +777,13 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
                 refreshArchive()
             }
         }
+    }
+
+    if (editorUri != null) {
+        PdfPageEditorScreen(uri = editorUri!!, onBack = { editorUri = null }, onSaved = { saved ->
+            scope.launch { ArchiveStore.add(context, saved); refreshArchive() }
+        })
+        return
     }
 
     if (previewUri != null) {
@@ -733,6 +813,7 @@ private fun ArchiveScreen(modifier: Modifier = Modifier) {
                             Spacer(Modifier.height(10.dp))
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(onClick = { previewUri = document.uri }) { Text("پیش‌نمایش") }
+                                OutlinedButton(onClick = { editorUri = document.uri }) { Text("مدیریت صفحات") }
                                 OutlinedButton(onClick = {
                                     scope.launch {
                                         ArchiveStore.remove(context, document.uri)
