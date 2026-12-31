@@ -19,9 +19,11 @@ object ArchiveStore {
     private fun archiveDir(context: Context): File =
         File(context.filesDir, "document_archive").apply { mkdirs() }
 
-    private fun safeName(value: String): String =
-        value.substringAfterLast('/').replace(Regex("[\\\\/:*?\\"<>|]"), "_")
-            .trim().ifBlank { "سند.pdf" }
+    private fun safeName(value: String): String {
+        var name = value.substringAfterLast('/')
+        listOf("/", "\\\\", ":", "*", "?", "\\\"", "<", ">", "|").forEach { name = name.replace(it, "_") }
+        return name.trim().ifBlank { "سند.pdf" }
+    }
 
     private suspend fun queryName(context: Context, uri: Uri): String? = withContext(Dispatchers.IO) {
         runCatching {
@@ -80,7 +82,8 @@ object ArchiveStore {
         dao.delete(uri.toString())
         if (uri.authority == "${context.packageName}.files") {
             runCatching {
-                val file = File(uri.path ?: "")
+                val fileName = uri.lastPathSegment ?: return@runCatching
+                val file = File(archiveDir(context), fileName)
                 if (file.canonicalPath.startsWith(archiveDir(context).canonicalPath)) file.delete()
             }
         }
